@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const connectionTypes = require('../constants/connectionTypes');
 
 const friendRequestSchema = new mongoose.Schema(
     {
@@ -14,7 +15,7 @@ const friendRequestSchema = new mongoose.Schema(
         },
         connectionType: {
             type: String,
-            enum: ['friend', 'BFF', 'Partner', 'Casual', 'Relatives'],
+            enum: connectionTypes,
             default: 'friend'
         },
         pairKey: {

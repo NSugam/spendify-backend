@@ -3,6 +3,7 @@ require('dotenv').config();
 const mongoose = require('mongoose');
 const User = require('../src/models/user.model');
 const connectDatabase = require('../src/config/database');
+const connectionTypes = require('../src/constants/connectionTypes');
 
 const migrateMyFriends = async () => {
     await connectDatabase();
@@ -31,9 +32,13 @@ const migrateMyFriends = async () => {
             if (friend instanceof mongoose.Types.ObjectId) {
                 friendId = friend;
             } else if (friend && typeof friend === 'object') {
-                friendId = friend.userId instanceof mongoose.Types.ObjectId
-                    ? friend.userId
-                    : userIdByUsername.get(friend.username?.toLowerCase());
+                if (friend.user instanceof mongoose.Types.ObjectId) {
+                    friendId = friend.user;
+                } else if (friend.userId instanceof mongoose.Types.ObjectId) {
+                    friendId = friend.userId;
+                } else {
+                    friendId = userIdByUsername.get(friend.username?.toLowerCase());
+                }
             }
 
             if (!friendId || !userIds.has(friendId.toString())) {
@@ -44,7 +49,14 @@ const migrateMyFriends = async () => {
                 continue;
             }
 
-            friendIds.set(friendId.toString(), friendId);
+            const connectionType = connectionTypes.includes(friend?.connectionType)
+                ? friend.connectionType
+                : 'friend';
+
+            friendIds.set(friendId.toString(), {
+                user: friendId,
+                connectionType
+            });
         }
 
         updates.push({
@@ -66,7 +78,7 @@ const migrateMyFriends = async () => {
         await User.collection.bulkWrite(updates);
     }
 
-    console.log(`Migrated friend IDs for ${updates.length} user(s).`);
+    console.log(`Migrated friend connections for ${updates.length} user(s).`);
 };
 
 migrateMyFriends()

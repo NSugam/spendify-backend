@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
+const connectionTypes = require('../constants/connectionTypes');
 
 const categorySchema = new mongoose.Schema({
     label: {
@@ -27,6 +28,22 @@ const categorySchema = new mongoose.Schema({
         default: true
     }
 });
+
+const friendSchema = new mongoose.Schema(
+    {
+        user: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User',
+            required: true
+        },
+        connectionType: {
+            type: String,
+            enum: connectionTypes,
+            default: 'friend'
+        }
+    },
+    { _id: false }
+);
 
 const userSchema = new mongoose.Schema(
     {
@@ -98,10 +115,7 @@ const userSchema = new mongoose.Schema(
         },
 
         myFriends: {
-            type: [{
-                type: mongoose.Schema.Types.ObjectId,
-                ref: 'User'
-            }],
+            type: [friendSchema],
             default: []
         }
     },

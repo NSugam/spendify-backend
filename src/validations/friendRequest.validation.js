@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const connectionTypes = require('../constants/connectionTypes');
 
 const sendFriendRequestSchema = z.object({
     username: z.string()
@@ -7,7 +8,7 @@ const sendFriendRequestSchema = z.object({
         .min(3)
         .max(20)
         .regex(/^[a-z0-9_]+$/, 'Invalid username'),
-    connectionType: z.enum(['friend', 'BFF', 'Partner', 'Casual', 'Relatives'])
+    connectionType: z.enum(connectionTypes)
         .default('friend')
 });
 

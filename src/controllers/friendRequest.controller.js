@@ -51,10 +51,10 @@ const sendFriendRequest = async (req, res) => {
 
     const alreadyFriends =
         req.user.myFriends.some((friend) =>
-            friend.toString() === recipient._id.toString()
+            friend.user.toString() === recipient._id.toString()
         ) ||
         recipient.myFriends.some((friend) =>
-            friend.toString() === req.user._id.toString()
+            friend.user.toString() === req.user._id.toString()
         );
 
     if (alreadyFriends) {
@@ -117,11 +117,25 @@ const acceptFriendRequest = async (req, res) => {
     const [senderUpdate, recipientUpdate] = await Promise.all([
         User.updateOne(
             { _id: sender._id },
-            { $addToSet: { myFriends: req.user._id } }
+            {
+                $addToSet: {
+                    myFriends: {
+                        user: req.user._id,
+                        connectionType: friendRequest.connectionType || 'friend'
+                    }
+                }
+            }
         ),
         User.updateOne(
             { _id: req.user._id },
-            { $addToSet: { myFriends: sender._id } }
+            {
+                $addToSet: {
+                    myFriends: {
+                        user: sender._id,
+                        connectionType: friendRequest.connectionType || 'friend'
+                    }
+                }
+            }
         )
     ]);
 
