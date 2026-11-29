@@ -49,8 +49,12 @@ const sendFriendRequest = async (req, res) => {
     }
 
     const alreadyFriends =
-        req.user.myFriends.some((friend) => friend.username === recipient.username) ||
-        recipient.myFriends.some((friend) => friend.username === req.user.username);
+        req.user.myFriends.some((friend) =>
+            friend.toString() === recipient._id.toString()
+        ) ||
+        recipient.myFriends.some((friend) =>
+            friend.toString() === req.user._id.toString()
+        );
 
     if (alreadyFriends) {
         throw new AppError('You are already friends with this user', 409);
@@ -107,17 +111,14 @@ const acceptFriendRequest = async (req, res) => {
         throw new AppError('Friend request sender is inactive', 400);
     }
 
-    const senderFriend = getFriendProfile(req.user);
-    const recipientFriend = getFriendProfile(sender);
-
     const [senderUpdate, recipientUpdate] = await Promise.all([
         User.updateOne(
             { _id: sender._id },
-            { $addToSet: { myFriends: senderFriend } }
+            { $addToSet: { myFriends: req.user._id } }
         ),
         User.updateOne(
             { _id: req.user._id },
-            { $addToSet: { myFriends: recipientFriend } }
+            { $addToSet: { myFriends: sender._id } }
         )
     ]);
 
@@ -156,7 +157,7 @@ const acceptFriendRequest = async (req, res) => {
         200,
         'Friend request accepted successfully',
         {
-            friend: recipientFriend,
+            friend: getFriendProfile(sender),
             friendRequest: {
                 _id: friendRequest._id,
                 status: 'accepted'

@@ -5,7 +5,8 @@
 	"main": "app.js",
 	"scripts": {
 		"start": "node src/app.js",
-		"start:dev": "nodemon src/app.js"
+		"start:dev": "nodemon src/app.js",
+		"migrate:friends": "node scripts/migrate-my-friends.js"
 	},
 	"keywords": [],
 	"author": "",

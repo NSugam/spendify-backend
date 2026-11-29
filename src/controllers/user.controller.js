@@ -53,6 +53,8 @@ const uploadProfileImage = async (req, res) => {
 };
 
 const getProfile = async (req, res) => {
+    await req.user.populate('myFriends', 'name username userImageUrl');
+
     return responseManager.success(res, 200, 'Profile fetched successfully', { user: req.user });
 };
 
@@ -93,6 +95,8 @@ const updateProfile = async (req, res) => {
     );
 
     if (!user) throw new AppError('User not found', 404);
+
+    await user.populate('myFriends', 'name username userImageUrl');
 
     return responseManager.success(res, 200, 'Profile updated successfully', { user });
 };
