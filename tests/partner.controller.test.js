@@ -6,6 +6,7 @@ const Transaction = require('../src/models/transaction.model');
 const { getPartnerSummary } = require('../src/controllers/partner.controller');
 const { getTransactions } = require('../src/controllers/transaction.controller');
 const { getTransactionsSchema } = require('../src/validations/transaction.validation');
+const { getPartnerSummarySchema } = require('../src/validations/partner.validation');
 const { getCurrentTransactionMonth, getTransactionMonthFilter } = require('../src/utils/transactionMonthFilter');
 
 const userId = new mongoose.Types.ObjectId();
@@ -14,12 +15,15 @@ const partnerId = new mongoose.Types.ObjectId();
 const makeRequest = (query = {}) => ({
     user: {
         _id: userId,
+        name: 'Current User',
+        username: 'current_user',
+        userImageUrl: 'https://example.com/current.png',
         currency: 'Rs.',
         dateFormat: 'en',
         categories: [],
         myFriends: [{ user: partnerId, connectionType: 'Partner' }]
     },
-    validated: { query }
+    validated: { query: { page: 1, limit: 20, ...query } }
 });
 
 const response = () => ({
@@ -34,9 +38,19 @@ const response = () => ({
 });
 
 const mockTransactions = (t, transactions = []) => {
-    const sort = t.mock.fn(() => ({ lean: async () => transactions }));
+    let offset = 0;
+    let size = 0;
+    const limit = t.mock.fn((value) => {
+        size = value;
+        return { lean: async () => transactions.slice(offset, offset + size) };
+    });
+    const skip = t.mock.fn((value) => {
+        offset = value;
+        return { limit };
+    });
+    const sort = t.mock.fn(() => ({ skip }));
     const find = t.mock.method(Transaction, 'find', () => ({ sort }));
-    return { find, sort };
+    return { find, sort, skip, limit };
 };
 
 test('partner summary scopes both users to the selected month and returns the combined net', async (t) => {
@@ -45,7 +59,7 @@ test('partner summary scopes both users to the selected month and returns the co
     }));
     const { find, sort } = mockTransactions(t);
     const aggregate = t.mock.method(Transaction, 'aggregate', async () => [
-        { totalIncome: 1500, totalExpense: 900 }
+        { totalIncome: 1500, totalExpense: 900, totalTransactions: 42 }
     ]);
     const req = makeRequest({ calendar: 'english', year: 2026, month: 12 });
     const res = response();
@@ -57,7 +71,8 @@ test('partner summary scopes both users to the selected month and returns the co
         filter: { calendar: 'english', year: 2026, month: 12 },
         currency: 'Rs.',
         summary: { totalIncome: 1500, totalExpense: 900, netThisMonth: 600 },
-        transactions: []
+        transactions: [],
+        pagination: { page: 1, limit: 20, totalTransactions: 42, totalPages: 3 }
     });
     assert.deepEqual(findPartner.mock.calls[0].arguments[0], {
         _id: partnerId,
@@ -72,11 +87,12 @@ test('partner summary scopes both users to the selected month and returns the co
         }
     });
     assert.deepEqual(find.mock.calls[0].arguments[0], aggregate.mock.calls[0].arguments[0][0].$match);
-    assert.deepEqual(sort.mock.calls[0].arguments[0], { englishDate: -1, createdAt: -1 });
+    assert.deepEqual(sort.mock.calls[0].arguments[0], { englishDate: -1, createdAt: -1, _id: -1 });
     assert.deepEqual(aggregate.mock.calls[0].arguments[0][1].$group, {
         _id: null,
         totalIncome: { $sum: { $cond: [{ $eq: ['$type', 'income'] }, '$amount', 0] } },
-        totalExpense: { $sum: { $cond: [{ $eq: ['$type', 'expense'] }, '$amount', 0] } }
+        totalExpense: { $sum: { $cond: [{ $eq: ['$type', 'expense'] }, '$amount', 0] } },
+        totalTransactions: { $sum: 1 }
     });
 });
 
@@ -92,6 +108,7 @@ test('partner summary returns zero totals for an empty Nepali month', async (t) 
 
     assert.deepEqual(res.body.data.summary, { totalIncome: 0, totalExpense: 0, netThisMonth: 0 });
     assert.deepEqual(res.body.data.transactions, []);
+    assert.deepEqual(res.body.data.pagination, { page: 1, limit: 20, totalTransactions: 0, totalPages: 0 });
     assert.deepEqual(aggregate.mock.calls[0].arguments[0][0].$match, {
         user: { $in: [userId, partnerId] },
         'nepaliDate.year': 2083,
@@ -111,21 +128,77 @@ test('partner summary includes each user transaction with its own category', asy
     ];
     const req = makeRequest({ calendar: 'english', year: 2026, month: 12 });
     req.user.categories = [ownCategory];
-    t.mock.method(User, 'findOne', () => ({
-        select: async () => ({ _id: partnerId, currency: 'Rs.', categories: [partnerCategory] })
+    const select = t.mock.fn(async () => ({
+        _id: partnerId,
+        name: 'Partner User',
+        username: 'partner_user',
+        currency: 'Rs.',
+        categories: [partnerCategory]
     }));
+    t.mock.method(User, 'findOne', () => ({ select }));
     mockTransactions(t, transactions);
-    t.mock.method(Transaction, 'aggregate', async () => [{ totalIncome: 100, totalExpense: 35 }]);
+    t.mock.method(Transaction, 'aggregate', async () => [{ totalIncome: 100, totalExpense: 35, totalTransactions: 3 }]);
     const res = response();
 
     await getPartnerSummary(req, res);
 
+    assert.equal(select.mock.calls[0].arguments[0], '_id currency categories name username userImageUrl');
     assert.deepEqual(res.body.data.transactions, [
-        { ...transactions[0], category: { _id: categoryId, label: 'Food', value: 'food', icon: 'meal' } },
-        { ...transactions[1], category: { _id: categoryId, label: 'Salary', value: 'salary', icon: 'work' } },
-        { ...transactions[2], category: null }
+        {
+            ...transactions[0],
+            category: { _id: categoryId, label: 'Food', value: 'food', icon: 'meal' },
+            owner: { _id: partnerId, name: 'Partner User', username: 'partner_user', userImageUrl: null }
+        },
+        {
+            ...transactions[1],
+            category: { _id: categoryId, label: 'Salary', value: 'salary', icon: 'work' },
+            owner: { _id: userId, name: 'Current User', username: 'current_user', userImageUrl: 'https://example.com/current.png' }
+        },
+        {
+            ...transactions[2],
+            category: null,
+            owner: { _id: userId, name: 'Current User', username: 'current_user', userImageUrl: 'https://example.com/current.png' }
+        }
     ]);
     assert.deepEqual(res.body.data.summary, { totalIncome: 100, totalExpense: 35, netThisMonth: 65 });
+});
+
+test('pagination limits the list but keeps whole-month totals, including beyond the last page', async (t) => {
+    const categoryId = new mongoose.Types.ObjectId();
+    const transactions = Array.from({ length: 5 }, (_, index) => ({
+        _id: new mongoose.Types.ObjectId(),
+        user: index % 2 ? partnerId : userId,
+        category: categoryId,
+        amount: index + 1
+    }));
+    t.mock.method(User, 'findOne', () => ({
+        select: async () => ({ _id: partnerId, currency: 'Rs.', categories: [] })
+    }));
+    const { skip, limit } = mockTransactions(t, transactions);
+    t.mock.method(Transaction, 'aggregate', async () => [{
+        totalIncome: 100, totalExpense: 25, totalTransactions: 5
+    }]);
+    const req = makeRequest({ page: 2, limit: 2 });
+    const res = response();
+
+    await getPartnerSummary(req, res);
+
+    assert.deepEqual(res.body.data.transactions.map((transaction) => transaction._id), [
+        transactions[2]._id, transactions[3]._id
+    ]);
+    assert.equal(skip.mock.calls[0].arguments[0], 2);
+    assert.equal(limit.mock.calls[0].arguments[0], 2);
+    assert.deepEqual(res.body.data.summary, { totalIncome: 100, totalExpense: 25, netThisMonth: 75 });
+    assert.deepEqual(res.body.data.pagination, { page: 2, limit: 2, totalTransactions: 5, totalPages: 3 });
+
+    req.validated.query.page = 4;
+    const beyondLastPage = response();
+    await getPartnerSummary(req, beyondLastPage);
+    assert.deepEqual(beyondLastPage.body.data.transactions, []);
+    assert.deepEqual(beyondLastPage.body.data.pagination, {
+        page: 4, limit: 2, totalTransactions: 5, totalPages: 3
+    });
+    assert.deepEqual(beyondLastPage.body.data.summary, res.body.data.summary);
 });
 
 test('omitted filters use the user calendar and allow a negative net', async (t) => {
@@ -133,7 +206,7 @@ test('omitted filters use the user calendar and allow a negative net', async (t)
         select: async () => ({ _id: partnerId, currency: 'Rs.', categories: [] })
     }));
     mockTransactions(t);
-    t.mock.method(Transaction, 'aggregate', async () => [{ totalIncome: 100, totalExpense: 250 }]);
+    t.mock.method(Transaction, 'aggregate', async () => [{ totalIncome: 100, totalExpense: 250, totalTransactions: 2 }]);
     const req = makeRequest();
     req.user.dateFormat = 'np';
     const res = response();
@@ -187,6 +260,26 @@ test('month filters must be complete and valid', () => {
     assert.equal(getTransactionsSchema.safeParse({ calendar: 'english', year: '2026', month: '12' }).success, true);
     assert.equal(getTransactionsSchema.safeParse({ calendar: 'english', year: '2026' }).success, false);
     assert.equal(getTransactionsSchema.safeParse({ calendar: 'nepali', year: '2083', month: '13' }).success, false);
+});
+
+test('partner pagination validates defaults, bounds, and safe offsets', () => {
+    assert.deepEqual(getPartnerSummarySchema.parse({}), { page: 1, limit: 20 });
+    assert.deepEqual(
+        getPartnerSummarySchema.parse({ calendar: 'english', year: '2026', month: '12', page: '2', limit: '100' }),
+        { calendar: 'english', year: 2026, month: 12, page: 2, limit: 100 }
+    );
+    for (const query of [
+        { page: '0' },
+        { page: '-1' },
+        { page: '1.5' },
+        { limit: '0' },
+        { limit: '101' },
+        { limit: '2.5' },
+        { page: '9007199254740991', limit: '100' },
+        { page: '1', calendar: 'english', year: '2026' }
+    ]) {
+        assert.equal(getPartnerSummarySchema.safeParse(query).success, false);
+    }
 });
 
 test('transaction listing retains unfiltered and month-filtered behavior', async (t) => {
