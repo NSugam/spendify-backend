@@ -20,6 +20,7 @@ router.use('/categories', categoryRoutes);
 router.use('/transactions', require('./transaction.routes'));
 router.use('/notes', require('./notes.routes'));
 router.use('/friend-requests', require('./friendRequest.routes'));
+router.use('/partner', require('./partner.routes'));
 router.use("/notification", notificationRoutes);
 router.use('/cron', cronRoutes);
 

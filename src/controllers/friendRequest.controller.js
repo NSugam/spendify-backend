@@ -61,6 +61,16 @@ const sendFriendRequest = async (req, res) => {
         throw new AppError('You are already friends with this user', 409);
     }
 
+    if (req.body.connectionType === 'Partner') {
+        if (req.user.myFriends.some((friend) => friend.connectionType === 'Partner')) {
+            throw new AppError('You already have a partner', 409);
+        }
+
+        if (recipient.myFriends.some((friend) => friend.connectionType === 'Partner')) {
+            throw new AppError('This user already has a partner', 409);
+        }
+    }
+
     const pairKey = [
         req.user._id.toString(),
         recipient._id.toString()
@@ -112,6 +122,67 @@ const acceptFriendRequest = async (req, res) => {
 
     if (!sender.isActive) {
         throw new AppError('Friend request sender is inactive', 400);
+    }
+
+    if (friendRequest.connectionType === 'Partner') {
+        const session = await FriendRequest.db.startSession();
+
+        try {
+            await session.withTransaction(async () => {
+                const acceptedRequest = await FriendRequest.findOneAndUpdate(
+                    {
+                        _id: friendRequest._id,
+                        recipient: req.user._id,
+                        status: 'pending'
+                    },
+                    {
+                        $set: {
+                            status: 'accepted',
+                            acceptedAt: new Date()
+                        }
+                    },
+                    { new: true, session }
+                );
+
+                if (!acceptedRequest) {
+                    throw new AppError('Pending friend request not found', 404);
+                }
+
+                for (const [userId, friendId] of [
+                    [sender._id, req.user._id],
+                    [req.user._id, sender._id]
+                ]) {
+                    const result = await User.updateOne(
+                        { _id: userId, 'myFriends.connectionType': { $ne: 'Partner' } },
+                        { $addToSet: { myFriends: { user: friendId, connectionType: 'Partner' } } },
+                        { session }
+                    );
+
+                    if (result.matchedCount !== 1) {
+                        throw new AppError(
+                            'Unable to accept partner request: a user already has a partner or is unavailable',
+                            409
+                        );
+                    }
+                }
+            });
+        } finally {
+            await session.endSession();
+        }
+
+        return responseManager.success(
+            res,
+            200,
+            'Friend request accepted successfully',
+            {
+                friend: getFriendProfile(sender),
+                friendRequest: {
+                    _id: friendRequest._id,
+                    connectionType: friendRequest.connectionType,
+                    status: 'accepted'
+                }
+            }
+        );
     }
 
     const [senderUpdate, recipientUpdate] = await Promise.all([

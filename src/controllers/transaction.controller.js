@@ -1,6 +1,7 @@
 const Transaction = require('../models/transaction.model');
 const AppError = require('../utils/AppError');
 const responseManager = require('../utils/responseManager');
+const { getTransactionMonthFilter } = require('../utils/transactionMonthFilter');
 
 const createTransaction = async (req, res) => {
     const {
@@ -56,26 +57,8 @@ const getTransactions = async (req, res) => {
         user: req.user._id
     };
 
-    if (calendar === 'english') {
-        const offset = 5 * 60 + 45;
-
-        const startDate = new Date(
-            Date.UTC(year, month - 1, 1) - offset * 60 * 1000
-        );
-
-        const endDate = new Date(
-            Date.UTC(year, month, 1) - offset * 60 * 1000
-        );
-
-        filter.englishDate = {
-            $gte: startDate,
-            $lt: endDate
-        };
-    }
-
-    if (calendar === 'nepali') {
-        filter['nepaliDate.year'] = year;
-        filter['nepaliDate.month'] = month;
+    if (calendar) {
+        Object.assign(filter, getTransactionMonthFilter({ calendar, year, month }));
     }
 
     // Fetch transactions and calculate summary simultaneously
