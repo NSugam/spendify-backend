@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Transaction = require('../models/transaction.model');
 const User = require('../models/user.model');
 const AppError = require('../utils/AppError');
@@ -26,15 +27,23 @@ const getPartnerSummary = async (req, res) => {
         throw new AppError('Partner currencies must match', 409);
     }
 
-    const { calendar, year, month, page, limit } = req.validated.query;
+    const { calendar, year, month, page, limit, categoryId } = req.validated.query;
     const filter = calendar
         ? { calendar, year, month }
         : getCurrentTransactionMonth(req.user.dateFormat);
+
+    if (categoryId) {
+        filter.categoryId = categoryId;
+    }
 
     const transactionFilter = {
         user: { $in: [req.user._id, partner._id] },
         ...getTransactionMonthFilter(filter)
     };
+
+    if (categoryId) {
+        transactionFilter.category = new mongoose.Types.ObjectId(categoryId);
+    }
 
     const [transactions, result] = await Promise.all([
         Transaction.find(transactionFilter)

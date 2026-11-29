@@ -116,6 +116,56 @@ test('partner summary returns zero totals for an empty Nepali month', async (t) 
     });
 });
 
+test('category filter applies to both the list and the full-month summary', async (t) => {
+    const categoryId = new mongoose.Types.ObjectId();
+    const transaction = { user: partnerId, category: categoryId, amount: 25, name: 'Lunch' };
+    const partnerCategory = { _id: categoryId, label: 'Food', value: 'food', icon: 'meal' };
+    t.mock.method(User, 'findOne', () => ({
+        select: async () => ({ _id: partnerId, currency: 'Rs.', categories: [partnerCategory] })
+    }));
+    const { find } = mockTransactions(t, [transaction]);
+    const aggregate = t.mock.method(Transaction, 'aggregate', async () => [{
+        totalIncome: 0, totalExpense: 25, totalTransactions: 1
+    }]);
+    const req = makeRequest({
+        calendar: 'nepali', year: 2083, month: 1, categoryId: categoryId.toString()
+    });
+    const res = response();
+
+    await getPartnerSummary(req, res);
+
+    const match = aggregate.mock.calls[0].arguments[0][0].$match;
+    assert.deepEqual(find.mock.calls[0].arguments[0], match);
+    assert.deepEqual(match, {
+        user: { $in: [userId, partnerId] },
+        'nepaliDate.year': 2083,
+        'nepaliDate.month': 1,
+        category: categoryId
+    });
+    assert.ok(match.category instanceof mongoose.Types.ObjectId);
+    assert.equal(res.body.data.filter.categoryId, categoryId.toString());
+    assert.equal(res.body.data.transactions[0].category.label, 'Food');
+    assert.deepEqual(res.body.data.summary, { totalIncome: 0, totalExpense: 25, netThisMonth: -25 });
+    assert.equal(res.body.data.pagination.totalTransactions, 1);
+});
+
+test('a category with no matching transactions returns an empty summary', async (t) => {
+    const categoryId = new mongoose.Types.ObjectId().toString();
+    t.mock.method(User, 'findOne', () => ({
+        select: async () => ({ _id: partnerId, currency: 'Rs.', categories: [] })
+    }));
+    mockTransactions(t);
+    t.mock.method(Transaction, 'aggregate', async () => []);
+    const res = response();
+
+    await getPartnerSummary(makeRequest({ categoryId }), res);
+
+    assert.equal(res.body.data.filter.categoryId, categoryId);
+    assert.deepEqual(res.body.data.transactions, []);
+    assert.deepEqual(res.body.data.summary, { totalIncome: 0, totalExpense: 0, netThisMonth: 0 });
+    assert.equal(res.body.data.pagination.totalTransactions, 0);
+});
+
 test('partner summary includes each user transaction with its own category', async (t) => {
     const categoryId = new mongoose.Types.ObjectId();
     const missingCategoryId = new mongoose.Types.ObjectId();
@@ -280,6 +330,14 @@ test('partner pagination validates defaults, bounds, and safe offsets', () => {
     ]) {
         assert.equal(getPartnerSummarySchema.safeParse(query).success, false);
     }
+});
+
+test('partner summary validates category IDs without affecting optional filters', () => {
+    const categoryId = new mongoose.Types.ObjectId().toString();
+    assert.equal(getPartnerSummarySchema.parse({ categoryId }).categoryId, categoryId);
+    assert.equal(getPartnerSummarySchema.safeParse({ categoryId: '' }).success, false);
+    assert.equal(getPartnerSummarySchema.safeParse({ categoryId: 'not-an-object-id' }).success, false);
+    assert.equal(getPartnerSummarySchema.safeParse({ categoryId: 'z'.repeat(24) }).success, false);
 });
 
 test('transaction listing retains unfiltered and month-filtered behavior', async (t) => {
