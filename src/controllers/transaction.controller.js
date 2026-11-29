@@ -2,6 +2,7 @@ const Transaction = require('../models/transaction.model');
 const AppError = require('../utils/AppError');
 const responseManager = require('../utils/responseManager');
 const { getTransactionMonthFilter } = require('../utils/transactionMonthFilter');
+const formatTransaction = require('../utils/formatTransaction');
 
 const createTransaction = async (req, res) => {
     const {
@@ -113,17 +114,7 @@ const getTransactions = async (req, res) => {
             transaction.category.toString()
         );
 
-        return {
-            ...transaction,
-            category: category
-                ? {
-                    _id: category._id,
-                    label: category.label,
-                    value: category.value,
-                    icon: category.icon
-                }
-                : null
-        };
+        return formatTransaction(transaction, category);
     });
 
     const summary = summaryResult[0] || {
