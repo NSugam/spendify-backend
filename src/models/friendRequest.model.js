@@ -12,6 +12,11 @@ const friendRequestSchema = new mongoose.Schema(
             ref: 'User',
             required: true
         },
+        connectionType: {
+            type: String,
+            enum: ['friend', 'BFF', 'Partner', 'Casual', 'Relatives'],
+            default: 'friend'
+        },
         pairKey: {
             type: String,
             required: true

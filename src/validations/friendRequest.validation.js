@@ -6,7 +6,9 @@ const sendFriendRequestSchema = z.object({
         .toLowerCase()
         .min(3)
         .max(20)
-        .regex(/^[a-z0-9_]+$/, 'Invalid username')
+        .regex(/^[a-z0-9_]+$/, 'Invalid username'),
+    connectionType: z.enum(['friend', 'BFF', 'Partner', 'Casual', 'Relatives'])
+        .default('friend')
 });
 
 const friendRequestIdParamsSchema = z.object({

@@ -23,6 +23,7 @@ const getIncomingFriendRequests = async (req, res) => {
         sender: request.sender
             ? getFriendProfile(request.sender)
             : null,
+        connectionType: request.connectionType,
         createdAt: request.createdAt
     }));
 
@@ -69,6 +70,7 @@ const sendFriendRequest = async (req, res) => {
         const friendRequest = await FriendRequest.create({
             sender: req.user._id,
             recipient: recipient._id,
+            connectionType: req.body.connectionType,
             pairKey
         });
 
@@ -80,6 +82,7 @@ const sendFriendRequest = async (req, res) => {
                 friendRequest: {
                     _id: friendRequest._id,
                     recipient: recipient.username,
+                    connectionType: friendRequest.connectionType,
                     status: friendRequest.status,
                     createdAt: friendRequest.createdAt
                 }
@@ -160,6 +163,7 @@ const acceptFriendRequest = async (req, res) => {
             friend: getFriendProfile(sender),
             friendRequest: {
                 _id: friendRequest._id,
+                connectionType: friendRequest.connectionType,
                 status: 'accepted'
             }
         }
@@ -193,6 +197,7 @@ const declineFriendRequest = async (req, res) => {
         {
             friendRequest: {
                 _id: friendRequest._id,
+                connectionType: friendRequest.connectionType,
                 status: friendRequest.status,
                 declinedAt: friendRequest.declinedAt
             }
