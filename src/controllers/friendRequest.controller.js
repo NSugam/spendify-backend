@@ -129,6 +129,7 @@ const acceptFriendRequest = async (req, res) => {
 
         try {
             await session.withTransaction(async () => {
+                const acceptedAt = new Date();
                 const acceptedRequest = await FriendRequest.findOneAndUpdate(
                     {
                         _id: friendRequest._id,
@@ -138,7 +139,7 @@ const acceptFriendRequest = async (req, res) => {
                     {
                         $set: {
                             status: 'accepted',
-                            acceptedAt: new Date()
+                            acceptedAt
                         }
                     },
                     { new: true, session }
@@ -154,7 +155,16 @@ const acceptFriendRequest = async (req, res) => {
                 ]) {
                     const result = await User.updateOne(
                         { _id: userId, 'myFriends.connectionType': { $ne: 'Partner' } },
-                        { $addToSet: { myFriends: { user: friendId, connectionType: 'Partner' } } },
+                        {
+                            $addToSet: {
+                                myFriends: {
+                                    user: friendId,
+                                    connectionType: 'Partner',
+                                    pairKey: friendRequest.pairKey,
+                                    acceptedAt
+                                }
+                            }
+                        },
                         { session }
                     );
 
@@ -185,6 +195,7 @@ const acceptFriendRequest = async (req, res) => {
         );
     }
 
+    const acceptedAt = new Date();
     const [senderUpdate, recipientUpdate] = await Promise.all([
         User.updateOne(
             { _id: sender._id },
@@ -192,7 +203,9 @@ const acceptFriendRequest = async (req, res) => {
                 $addToSet: {
                     myFriends: {
                         user: req.user._id,
-                        connectionType: friendRequest.connectionType || 'friend'
+                        connectionType: friendRequest.connectionType || 'friend',
+                        pairKey: friendRequest.pairKey,
+                        acceptedAt
                     }
                 }
             }
@@ -203,7 +216,9 @@ const acceptFriendRequest = async (req, res) => {
                 $addToSet: {
                     myFriends: {
                         user: sender._id,
-                        connectionType: friendRequest.connectionType || 'friend'
+                        connectionType: friendRequest.connectionType || 'friend',
+                        pairKey: friendRequest.pairKey,
+                        acceptedAt
                     }
                 }
             }
@@ -223,7 +238,7 @@ const acceptFriendRequest = async (req, res) => {
         {
             $set: {
                 status: 'accepted',
-                acceptedAt: new Date()
+                acceptedAt
             }
         },
         { new: true }

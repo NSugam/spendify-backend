@@ -5,7 +5,8 @@
 	"main": "app.js",
 	"scripts": {
 		"start": "node src/app.js",
-		"start:dev": "nodemon src/app.js"
+		"start:dev": "nodemon src/app.js",
+		"migrate:categories": "node scripts/migrate-default-categories.js"
 	},
 	"keywords": [],
 	"author": "",

@@ -40,7 +40,9 @@ const friendSchema = new mongoose.Schema(
             type: String,
             enum: connectionTypes,
             default: 'friend'
-        }
+        },
+        pairKey: String,
+        acceptedAt: Date
     },
     { _id: false }
 );

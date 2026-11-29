@@ -10,6 +10,7 @@ const recipientId = new mongoose.Types.ObjectId();
 const partnerId = new mongoose.Types.ObjectId();
 const requestId = new mongoose.Types.ObjectId();
 const partner = { user: partnerId, connectionType: 'Partner' };
+const pairKey = [senderId.toString(), recipientId.toString()].sort().join(':');
 
 const response = () => ({
     status(code) {
@@ -62,7 +63,7 @@ test('sending a Partner request checks both users but allows other connection ty
 
 test('accepting a Partner request updates both users atomically and checks each limit', async (t) => {
     const sender = { _id: senderId, username: 'sender', name: 'Sender', isActive: true };
-    const request = { _id: requestId, sender, connectionType: 'Partner' };
+    const request = { _id: requestId, sender, connectionType: 'Partner', pairKey };
     t.mock.method(FriendRequest, 'findOne', () => ({ populate: async () => request }));
 
     let ended = false;
@@ -94,13 +95,53 @@ test('accepting a Partner request updates both users atomically and checks each 
     assert.equal(updateRequest.mock.calls.at(-1).arguments[1].$set.status, 'accepted');
     assert.equal(updateRequest.mock.calls.at(-1).arguments[2].session, session);
     const updates = updateUser.mock.calls.slice(-2);
+    const acceptedAt = updateRequest.mock.calls.at(-1).arguments[1].$set.acceptedAt;
+    assert.ok(acceptedAt instanceof Date);
     assert.deepEqual(updates.map((call) => call.arguments[0]._id), [senderId, recipientId]);
     assert.deepEqual(updates.map((call) => call.arguments[1].$addToSet.myFriends.user), [recipientId, senderId]);
     for (const call of updates) {
         assert.deepEqual(call.arguments[0]['myFriends.connectionType'], { $ne: 'Partner' });
         assert.equal(call.arguments[1].$addToSet.myFriends.connectionType, 'Partner');
+        assert.equal(call.arguments[1].$addToSet.myFriends.pairKey, pairKey);
+        assert.equal(call.arguments[1].$addToSet.myFriends.acceptedAt, acceptedAt);
         assert.equal(call.arguments[2].session, session);
     }
+});
+
+test('accepting a non-Partner request stores matching pair and acceptance details for both users', async (t) => {
+    const request = {
+        _id: requestId,
+        sender: { _id: senderId, username: 'sender', name: 'Sender', isActive: true },
+        connectionType: 'BFF',
+        pairKey
+    };
+    t.mock.method(FriendRequest, 'findOne', () => ({ populate: async () => request }));
+    const updateUser = t.mock.method(User, 'updateOne', async () => ({ matchedCount: 1 }));
+    const updateRequest = t.mock.method(FriendRequest, 'findOneAndUpdate', async () => request);
+
+    await acceptFriendRequest({ user: { _id: recipientId }, params: { id: requestId } }, response());
+
+    const acceptedAt = updateRequest.mock.calls[0].arguments[1].$set.acceptedAt;
+    assert.ok(acceptedAt instanceof Date);
+    assert.deepEqual(updateUser.mock.calls.map((call) => call.arguments[1].$addToSet.myFriends), [
+        { user: recipientId, connectionType: 'BFF', pairKey, acceptedAt },
+        { user: senderId, connectionType: 'BFF', pairKey, acceptedAt }
+    ]);
+});
+
+test('friend subdocuments retain acceptance details and allow existing entries without them', async () => {
+    const acceptedAt = new Date();
+    const user = new User({
+        myFriends: [
+            { user: recipientId, connectionType: 'BFF', pairKey, acceptedAt },
+            { user: partnerId, connectionType: 'friend' }
+        ]
+    });
+
+    assert.equal(user.myFriends[0].pairKey, pairKey);
+    assert.equal(user.myFriends[0].acceptedAt.getTime(), acceptedAt.getTime());
+    await user.myFriends[0].validate();
+    await user.myFriends[1].validate();
 });
 
 test('a no longer pending Partner request does not update either user', async (t) => {
