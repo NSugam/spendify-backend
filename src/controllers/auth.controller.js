@@ -51,6 +51,7 @@ const login = async (req, res) => {
     // Update last login
     await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
 
+    await user.populate('myFriends', 'name username userImageUrl');
     // Generate JWT
     const token = jwt.sign({ sub: user._id.toString() }, process.env.JWT_SECRET,
         { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
