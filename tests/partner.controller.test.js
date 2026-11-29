@@ -166,6 +166,52 @@ test('a category with no matching transactions returns an empty summary', async 
     assert.equal(res.body.data.pagination.totalTransactions, 0);
 });
 
+test('partnerOnly filters the partner transactions and summary together with other filters', async (t) => {
+    const categoryId = new mongoose.Types.ObjectId();
+    t.mock.method(User, 'findOne', () => ({
+        select: async () => ({ _id: partnerId, currency: 'Rs.', categories: [] })
+    }));
+    const { find, skip, limit } = mockTransactions(t);
+    const aggregate = t.mock.method(Transaction, 'aggregate', async () => [{
+        totalIncome: 100, totalExpense: 25, totalTransactions: 3
+    }]);
+    const req = makeRequest({
+        calendar: 'nepali', year: 2083, month: 1,
+        categoryId: categoryId.toString(), partnerOnly: true, page: 2, limit: 2
+    });
+    const res = response();
+
+    await getPartnerSummary(req, res);
+
+    const match = aggregate.mock.calls[0].arguments[0][0].$match;
+    assert.deepEqual(match, {
+        user: partnerId,
+        'nepaliDate.year': 2083,
+        'nepaliDate.month': 1,
+        category: categoryId
+    });
+    assert.deepEqual(find.mock.calls[0].arguments[0], match);
+    assert.equal(skip.mock.calls[0].arguments[0], 2);
+    assert.equal(limit.mock.calls[0].arguments[0], 2);
+    assert.equal(res.body.data.filter.partnerOnly, true);
+    assert.deepEqual(res.body.data.summary, { totalIncome: 100, totalExpense: 25, netThisMonth: 75 });
+    assert.deepEqual(res.body.data.pagination, { page: 2, limit: 2, totalTransactions: 3, totalPages: 2 });
+});
+
+test('partnerOnly=false retains both users in the transaction filter', async (t) => {
+    t.mock.method(User, 'findOne', () => ({
+        select: async () => ({ _id: partnerId, currency: 'Rs.', categories: [] })
+    }));
+    const { find } = mockTransactions(t);
+    const aggregate = t.mock.method(Transaction, 'aggregate', async () => []);
+    const req = makeRequest({ ...getPartnerSummarySchema.parse({ partnerOnly: 'false' }) });
+
+    await getPartnerSummary(req, response());
+
+    assert.deepEqual(find.mock.calls[0].arguments[0].user, { $in: [userId, partnerId] });
+    assert.deepEqual(aggregate.mock.calls[0].arguments[0][0].$match, find.mock.calls[0].arguments[0]);
+});
+
 test('partner summary includes each user transaction with its own category', async (t) => {
     const categoryId = new mongoose.Types.ObjectId();
     const missingCategoryId = new mongoose.Types.ObjectId();
@@ -338,6 +384,15 @@ test('partner summary validates category IDs without affecting optional filters'
     assert.equal(getPartnerSummarySchema.safeParse({ categoryId: '' }).success, false);
     assert.equal(getPartnerSummarySchema.safeParse({ categoryId: 'not-an-object-id' }).success, false);
     assert.equal(getPartnerSummarySchema.safeParse({ categoryId: 'z'.repeat(24) }).success, false);
+});
+
+test('partnerOnly accepts only explicit boolean query strings', () => {
+    assert.equal(getPartnerSummarySchema.parse({ partnerOnly: 'true' }).partnerOnly, true);
+    assert.equal(getPartnerSummarySchema.parse({ partnerOnly: 'false' }).partnerOnly, false);
+    assert.equal(getPartnerSummarySchema.parse({}).partnerOnly, undefined);
+    for (const value of ['', '1', 'TRUE', 'yes', ['true', 'false']]) {
+        assert.equal(getPartnerSummarySchema.safeParse({ partnerOnly: value }).success, false);
+    }
 });
 
 test('transaction listing retains unfiltered and month-filtered behavior', async (t) => {

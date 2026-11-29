@@ -27,7 +27,7 @@ const getPartnerSummary = async (req, res) => {
         throw new AppError('Partner currencies must match', 409);
     }
 
-    const { calendar, year, month, page, limit, categoryId } = req.validated.query;
+    const { calendar, year, month, page, limit, categoryId, partnerOnly } = req.validated.query;
     const filter = calendar
         ? { calendar, year, month }
         : getCurrentTransactionMonth(req.user.dateFormat);
@@ -36,8 +36,12 @@ const getPartnerSummary = async (req, res) => {
         filter.categoryId = categoryId;
     }
 
+    if (partnerOnly) {
+        filter.partnerOnly = true;
+    }
+
     const transactionFilter = {
-        user: { $in: [req.user._id, partner._id] },
+        user: partnerOnly ? partner._id : { $in: [req.user._id, partner._id] },
         ...getTransactionMonthFilter(filter)
     };
 
