@@ -124,6 +124,7 @@ const getPartnerSummary = async (req, res) => {
 };
 
 const notifyPartner = async (req, res) => {
+    const firstName = req.user.name.split(' ')[0] ?? "Partner"
     const connection = req.user.myFriends.find((friend) => friend.connectionType === 'Partner');
 
     if (!connection || !connection.user || connection.user.equals(req.user._id)) {
@@ -163,7 +164,7 @@ const notifyPartner = async (req, res) => {
     try {
         result = await sendNotificationToUser(
             partner._id,
-            { title, body: body(req.user.name) },
+            { title, body: body(firstName) },
             { type, ...(screen && { screen }), senderId: req.user._id }
         );
     } catch (error) {

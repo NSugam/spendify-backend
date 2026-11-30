@@ -15,6 +15,29 @@ const PARTNER_REMINDERS = {
         title: 'Study time 📚',
         body: (name) => `${name} reminds you to get back to studying.`,
     },
+    send_message: {
+        type: 'send_message_reminder',
+        title: 'A little hello 💌',
+        body: (name) => `${name} would love to hear from you.`,
+    },
+
+    smile: {
+        type: 'smile_reminder',
+        title: 'Smile a little 😊',
+        body: (name) => `${name} reminds you to smile today.`,
+    },
+
+    miss_you: {
+        type: 'miss_you_reminder',
+        title: 'Thinking of you ❤️',
+        body: (name) => `${name} is thinking about you.`,
+    },
+
+    good_night: {
+        type: 'good_night_reminder',
+        title: 'Sweet dreams 🌙',
+        body: (name) => `${name} wishes you a peaceful night.`,
+    },
 };
 
 const PARTNER_REMINDER_COOLDOWN_MINUTES = 15;
