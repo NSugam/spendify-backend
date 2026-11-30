@@ -1,8 +1,45 @@
 const Transaction = require('../models/transaction.model');
+const User = require('../models/user.model');
 const AppError = require('../utils/AppError');
 const responseManager = require('../utils/responseManager');
 const { getTransactionMonthFilter } = require('../utils/transactionMonthFilter');
 const formatTransaction = require('../utils/formatTransaction');
+
+const notifyPartner = async (user, transaction) => {
+    const connection = user.myFriends.find((friend) => friend.connectionType === 'Partner');
+
+    if (connection && connection.user && connection.user.toString() !== user._id.toString()) {
+        try {
+            const partner = await User.exists({
+                _id: connection.user,
+                isActive: true,
+                myFriends: { $elemMatch: { user: user._id, connectionType: 'Partner' } }
+            });
+
+            if (partner) {
+                const { sendNotificationToUser } = require('../services/notification.service');
+                const result = await sendNotificationToUser(
+                    connection.user,
+                    {
+                        title: 'New partner transaction',
+                        body: `${user.name} created a transaction.`
+                    },
+                    {
+                        type: 'partner_transaction',
+                        screen: 'transactions',
+                        transactionId: transaction._id
+                    }
+                );
+
+                if (result.failureCount) {
+                    console.error('Partner transaction notification delivery failed:', result);
+                }
+            }
+        } catch (error) {
+            console.error('Failed to send partner transaction notification:', error);
+        }
+    }
+};
 
 const createTransaction = async (req, res) => {
     const {
@@ -42,6 +79,8 @@ const createTransaction = async (req, res) => {
         iconColor,
         note
     });
+
+    await notifyPartner(req.user, transaction);
 
     return responseManager.success(
         res,
