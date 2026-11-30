@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const { getTransactionsSchema } = require('./transaction.validation');
+const { PARTNER_REMINDERS } = require('../constants/partnerReminders');
 
 const getPartnerSummarySchema = getTransactionsSchema.safeExtend({
     page: z.coerce.number().int().positive().default(1),
@@ -11,4 +12,8 @@ const getPartnerSummarySchema = getTransactionsSchema.safeExtend({
     { path: ['page'], message: 'Page offset is too large' }
 );
 
-module.exports = { getPartnerSummarySchema };
+const notifyPartnerSchema = z.object({
+    reminder: z.enum(Object.keys(PARTNER_REMINDERS))
+});
+
+module.exports = { getPartnerSummarySchema, notifyPartnerSchema };

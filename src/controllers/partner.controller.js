@@ -5,6 +5,7 @@ const AppError = require('../utils/AppError');
 const responseManager = require('../utils/responseManager');
 const { getCurrentTransactionMonth, getTransactionMonthFilter } = require('../utils/transactionMonthFilter');
 const formatTransaction = require('../utils/formatTransaction');
+const { PARTNER_REMINDERS, PARTNER_REMINDER_COOLDOWN_MINUTES } = require('../constants/partnerReminders');
 
 const getPartnerSummary = async (req, res) => {
     const connection = req.user.myFriends.find((friend) => friend.connectionType === 'Partner');
@@ -122,4 +123,64 @@ const getPartnerSummary = async (req, res) => {
     });
 };
 
-module.exports = { getPartnerSummary };
+const notifyPartner = async (req, res) => {
+    const connection = req.user.myFriends.find((friend) => friend.connectionType === 'Partner');
+
+    if (!connection || !connection.user || connection.user.equals(req.user._id)) {
+        throw new AppError('Partner not found', 404);
+    }
+
+    const partner = await User.findOne({
+        _id: connection.user,
+        isActive: true,
+        myFriends: { $elemMatch: { user: req.user._id, connectionType: 'Partner' } }
+    }).select('_id');
+
+    if (!partner) {
+        throw new AppError('Partner not found', 404);
+    }
+
+    const { sendNotificationToUser } = require('../services/notification.service');
+    const redis = require('../config/redis');
+    const { type, title, body, screen } = PARTNER_REMINDERS[req.body.reminder];
+    const cooldownKey = `partner_reminder:${req.user._id}:${req.body.reminder}`;
+
+    // Atomically claim the cooldown slot; fail open if Redis is unavailable.
+    let claimed = true;
+    try {
+        claimed = (await redis.set(cooldownKey, '1', 'EX', PARTNER_REMINDER_COOLDOWN_MINUTES * 60, 'NX')) === 'OK';
+    } catch (error) {
+        console.error('Partner reminder rate limit check failed:', error.message);
+    }
+
+    if (!claimed) {
+        const retryAfter = Math.max(await redis.ttl(cooldownKey).catch(() => 0), 1);
+        res.set('Retry-After', String(retryAfter));
+        throw new AppError(`Please wait ${Math.ceil(retryAfter / 60)} minute(s) before sending this reminder again`, 429);
+    }
+
+    let result;
+    try {
+        result = await sendNotificationToUser(
+            partner._id,
+            { title, body: body(req.user.name) },
+            { type, ...(screen && { screen }), senderId: req.user._id }
+        );
+    } catch (error) {
+        await redis.del(cooldownKey).catch(() => { });
+        throw error;
+    }
+
+    if (!result.success) {
+        await redis.del(cooldownKey).catch(() => { });
+        throw new AppError('Partner has no active devices to notify', 409);
+    }
+
+    return responseManager.success(res, 200, 'Partner notified successfully', {
+        reminder: req.body.reminder,
+        successCount: result.successCount,
+        failureCount: result.failureCount
+    });
+};
+
+module.exports = { getPartnerSummary, notifyPartner };

@@ -29,9 +29,8 @@ const registerDevice = async (req, res) => {
         .lean();
     const activeDeviceIds = activeDevices.map(({ _id }) => _id);
 
-    await UserDevice.updateMany(
-        { user: req.user._id, _id: { $nin: activeDeviceIds } },
-        { $set: { isActive: false } }
+    await UserDevice.deleteMany(
+        { user: req.user._id, _id: { $nin: activeDeviceIds } }
     );
     await UserDevice.updateMany(
         { user: req.user._id, _id: { $in: activeDeviceIds } },
