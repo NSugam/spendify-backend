@@ -19,6 +19,7 @@ const updateProfileSchema = z.object({
         .regex(/^[a-z0-9_]+$/, 'Username can only contain letters, numbers and underscores')
         .optional(),
     currency: z.string().trim().min(1).optional(),
+    monthlyLimit: z.number().positive('MonthlyLimit must be greater than zero').optional(),
     dateFormat: z.enum(['en', 'np']).optional()
 }).refine(
     (data) => Object.keys(data).length > 0,

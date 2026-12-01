@@ -56,7 +56,7 @@ const userSchema = new mongoose.Schema(
             maxlength: [3, 'Username cannot exceed 3 characters'],
         },
         dateFormat: { type: String, enum: ['en', 'np'], default: 'en' },
-
+        monthlyLimit: { type: Number, min: 0.01, default: 5000 },
         userImageUrl: { type: String, required: false },
 
         username: {

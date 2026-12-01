@@ -162,6 +162,9 @@ const getTransactions = async (req, res) => {
         totalTransactions: 0
     };
 
+    const remainingExpenseLimit = req.user.monthlyLimit - summary.totalExpense
+    const hasExpenseLimitReached = remainingExpenseLimit <= 0
+
     return responseManager.success(
         res,
         200,
@@ -172,6 +175,9 @@ const getTransactions = async (req, res) => {
                 totalTransactions: summary.totalTransactions,
                 totalIncome: summary.totalIncome,
                 totalExpense: summary.totalExpense,
+                monthlyLimit: req.user.monthlyLimit,
+                remainingExpenseLimit,
+                hasExpenseLimitReached
             },
             transactions: formattedTransactions
         }
