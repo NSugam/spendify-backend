@@ -18,7 +18,7 @@ const getPartnerSummary = async (req, res) => {
         _id: connection.user,
         isActive: true,
         myFriends: { $elemMatch: { user: req.user._id, connectionType: 'Partner' } }
-    }).select('_id currency categories name username userImageUrl');
+    }).select('_id currency categories name username userImageUrl monthlyLimit');
 
     if (!partner) {
         throw new AppError('Partner not found', 404);
@@ -105,6 +105,9 @@ const getPartnerSummary = async (req, res) => {
         return { ...formatTransaction(transaction, category), owner: owner.profile };
     });
 
+    const combinedMonthlyLimit = req.user.monthlyLimit + partner.monthlyLimit
+    const remainingCombinedExpenseLimit = combinedMonthlyLimit - totalExpense
+    const hasCombinedExpenseLimitReached = remainingCombinedExpenseLimit <= 0
     return responseManager.success(res, 200, 'Partner summary fetched successfully', {
         filter,
         pagination: {
@@ -117,7 +120,10 @@ const getPartnerSummary = async (req, res) => {
         summary: {
             totalIncome,
             totalExpense,
-            netThisMonth: totalIncome - totalExpense
+            netThisMonth: totalIncome - totalExpense,
+            combinedMonthlyLimit,
+            remainingCombinedExpenseLimit,
+            hasCombinedExpenseLimitReached
         },
         transactions: formattedTransactions,
     });
