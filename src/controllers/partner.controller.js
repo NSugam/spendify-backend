@@ -120,7 +120,21 @@ const getPartnerSummary = async (req, res) => {
         const category = owner.categories.get(transaction.category.toString());
         return { ...formatTransaction(transaction, category), owner: owner.profile };
     });
-    const categorySummary = categorySummaryResult.map((summaryItem) => {
+    const categorySummaryByKey = new Map();
+    const preferredUsers = partnerOnly ? [partner, req.user] : [req.user, partner];
+    const preferredCategories = new Map();
+
+    preferredUsers.forEach((user) => {
+        user.categories.forEach((category) => {
+            const key = `${category.type}:${category.value}`;
+
+            if (!preferredCategories.has(key)) {
+                preferredCategories.set(key, category);
+            }
+        });
+    });
+
+    categorySummaryResult.forEach((summaryItem) => {
         const owner = usersById.get(summaryItem._id.user.toString());
 
         if (!owner) {
@@ -128,21 +142,36 @@ const getPartnerSummary = async (req, res) => {
         }
 
         const category = owner.categories.get(summaryItem._id.category.toString());
+        const key = category
+            ? `${summaryItem._id.type}:${category.value}`
+            : `${summaryItem._id.user}:${summaryItem._id.category}:${summaryItem._id.type}`;
+        const existing = categorySummaryByKey.get(key);
 
-        return {
+        if (existing) {
+            existing.totalAmount += summaryItem.totalAmount;
+            existing.totalTransactions += summaryItem.totalTransactions;
+            return;
+        }
+
+        const displayCategory = category
+            ? preferredCategories.get(key) || category
+            : null;
+
+        categorySummaryByKey.set(key, {
             category: category
                 ? {
-                    _id: category._id,
-                    label: category.label,
-                    value: category.value,
-                    icon: category.icon
+                    _id: displayCategory._id,
+                    label: displayCategory.label,
+                    value: displayCategory.value,
+                    icon: displayCategory.icon
                 }
                 : null,
             type: summaryItem._id.type,
             totalAmount: summaryItem.totalAmount,
             totalTransactions: summaryItem.totalTransactions
-        };
+        });
     });
+    const categorySummary = Array.from(categorySummaryByKey.values());
 
     const monthlyLimit = partnerOnly ? partner.monthlyLimit : req.user.monthlyLimit + partner.monthlyLimit
     const remainingExpenseLimit = monthlyLimit - totalExpense
