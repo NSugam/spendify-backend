@@ -106,7 +106,7 @@ const getPartnerSummary = async (req, res) => {
     });
 
     const monthlyLimit = partnerOnly ? partner.monthlyLimit : req.user.monthlyLimit + partner.monthlyLimit
-    const remainingExpenseLimit = MonthlyLimit - totalExpense
+    const remainingExpenseLimit = monthlyLimit - totalExpense
     const hasExpenseLimitReached = remainingExpenseLimit <= 0
 
     return responseManager.success(res, 200, 'Partner summary fetched successfully', {
