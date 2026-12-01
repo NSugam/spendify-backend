@@ -50,7 +50,7 @@ const getPartnerSummary = async (req, res) => {
         transactionFilter.category = new mongoose.Types.ObjectId(categoryId);
     }
 
-    const [transactions, result] = await Promise.all([
+    const [transactions, result, categorySummaryResult] = await Promise.all([
         Transaction.find(transactionFilter)
             .sort({ englishDate: -1, createdAt: -1, _id: -1 })
             .skip((page - 1) * limit)
@@ -69,6 +69,22 @@ const getPartnerSummary = async (req, res) => {
                     totalExpense: {
                         $sum: { $cond: [{ $eq: ['$type', 'expense'] }, '$amount', 0] }
                     },
+                    totalTransactions: { $sum: 1 }
+                }
+            }
+        ]),
+        Transaction.aggregate([
+            {
+                $match: transactionFilter
+            },
+            {
+                $group: {
+                    _id: {
+                        user: '$user',
+                        category: '$category',
+                        type: '$type'
+                    },
+                    totalAmount: { $sum: '$amount' },
                     totalTransactions: { $sum: 1 }
                 }
             }
@@ -104,6 +120,29 @@ const getPartnerSummary = async (req, res) => {
         const category = owner.categories.get(transaction.category.toString());
         return { ...formatTransaction(transaction, category), owner: owner.profile };
     });
+    const categorySummary = categorySummaryResult.map((summaryItem) => {
+        const owner = usersById.get(summaryItem._id.user.toString());
+
+        if (!owner) {
+            throw new AppError('Unable to identify transaction owner', 500);
+        }
+
+        const category = owner.categories.get(summaryItem._id.category.toString());
+
+        return {
+            category: category
+                ? {
+                    _id: category._id,
+                    label: category.label,
+                    value: category.value,
+                    icon: category.icon
+                }
+                : null,
+            type: summaryItem._id.type,
+            totalAmount: summaryItem.totalAmount,
+            totalTransactions: summaryItem.totalTransactions
+        };
+    });
 
     const monthlyLimit = partnerOnly ? partner.monthlyLimit : req.user.monthlyLimit + partner.monthlyLimit
     const remainingExpenseLimit = monthlyLimit - totalExpense
@@ -124,7 +163,8 @@ const getPartnerSummary = async (req, res) => {
             netThisMonth: totalIncome - totalExpense,
             monthlyLimit,
             remainingExpenseLimit,
-            hasExpenseLimitReached
+            hasExpenseLimitReached,
+            categorySummary
         },
         transactions: formattedTransactions,
     });

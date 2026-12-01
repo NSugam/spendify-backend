@@ -102,7 +102,7 @@ const getTransactions = async (req, res) => {
     }
 
     // Fetch transactions and calculate summary simultaneously
-    const [transactions, summaryResult] = await Promise.all([
+    const [transactions, summaryResult, categorySummaryResult] = await Promise.all([
         Transaction.find(filter)
             .sort({ englishDate: -1, createdAt: -1 })
             .lean(),
@@ -138,6 +138,20 @@ const getTransactions = async (req, res) => {
                     }
                 }
             }
+        ]),
+
+        Transaction.aggregate([
+            { $match: filter },
+            {
+                $group: {
+                    _id: {
+                        category: '$category',
+                        type: '$type'
+                    },
+                    totalAmount: { $sum: '$amount' },
+                    totalTransactions: { $sum: 1 }
+                }
+            }
         ])
     ]);
 
@@ -162,6 +176,24 @@ const getTransactions = async (req, res) => {
         totalTransactions: 0
     };
 
+    const categorySummary = categorySummaryResult.map((result) => {
+        const category = categoryMap.get(result._id.category.toString());
+
+        return {
+            category: category
+                ? {
+                    _id: category._id,
+                    label: category.label,
+                    value: category.value,
+                    icon: category.icon
+                }
+                : null,
+            type: result._id.type,
+            totalAmount: result.totalAmount,
+            totalTransactions: result.totalTransactions
+        };
+    });
+
     const remainingExpenseLimit = req.user.monthlyLimit - summary.totalExpense
     const hasExpenseLimitReached = remainingExpenseLimit <= 0
 
@@ -177,7 +209,8 @@ const getTransactions = async (req, res) => {
                 totalExpense: summary.totalExpense,
                 monthlyLimit: req.user.monthlyLimit,
                 remainingExpenseLimit,
-                hasExpenseLimitReached
+                hasExpenseLimitReached,
+                categorySummary
             },
             transactions: formattedTransactions
         }
