@@ -105,9 +105,10 @@ const getPartnerSummary = async (req, res) => {
         return { ...formatTransaction(transaction, category), owner: owner.profile };
     });
 
-    const combinedMonthlyLimit = req.user.monthlyLimit + partner.monthlyLimit
-    const remainingCombinedExpenseLimit = combinedMonthlyLimit - totalExpense
-    const hasCombinedExpenseLimitReached = remainingCombinedExpenseLimit <= 0
+    const monthlyLimit = partnerOnly ? partner.monthlyLimit : req.user.monthlyLimit + partner.monthlyLimit
+    const remainingExpenseLimit = MonthlyLimit - totalExpense
+    const hasExpenseLimitReached = remainingExpenseLimit <= 0
+
     return responseManager.success(res, 200, 'Partner summary fetched successfully', {
         filter,
         pagination: {
@@ -121,9 +122,9 @@ const getPartnerSummary = async (req, res) => {
             totalIncome,
             totalExpense,
             netThisMonth: totalIncome - totalExpense,
-            combinedMonthlyLimit,
-            remainingCombinedExpenseLimit,
-            hasCombinedExpenseLimitReached
+            monthlyLimit,
+            remainingExpenseLimit,
+            hasExpenseLimitReached
         },
         transactions: formattedTransactions,
     });
