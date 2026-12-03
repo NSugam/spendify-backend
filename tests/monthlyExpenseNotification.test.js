@@ -49,12 +49,13 @@ test('expense notifications use the current user calendar month and the inclusiv
                     total === null ? [] : [{ totalExpense: total }]
                 );
                 const send = t.mock.method(notificationService, 'sendNotificationToUser', async () =>
-                    ({ success: true, failureCount: 0 })
+                    ({ success: true, successCount: 1, failureCount: 0 })
                 );
 
                 await createTransaction(req, res);
 
                 assert.equal(res.statusCode, 201);
+                assert.equal(res.body.data.motifiyUserLimit, percentage !== null);
                 assert.deepEqual(aggregate.mock.calls[0].arguments[0][0].$match, {
                     user: req.user._id,
                     type: 'expense',
@@ -82,6 +83,7 @@ test('income creation does not check or send an expense notification', async (t)
     await createTransaction(req, res);
 
     assert.equal(res.statusCode, 201);
+    assert.equal(res.body.data.motifiyUserLimit, false);
     assert.equal(aggregate.mock.callCount(), 0);
     assert.equal(send.mock.callCount(), 0);
 });
@@ -97,7 +99,30 @@ test('notification errors are logged without failing an already-created transact
     await createTransaction(req, res);
 
     assert.equal(res.statusCode, 201);
+    assert.equal(res.body.data.motifiyUserLimit, false);
     assert.equal(log.mock.callCount(), 1);
+});
+
+test('notification result reflects successful delivery to at least one device', async (t) => {
+    for (const [result, expected] of [
+        [{ success: false, message: 'No active devices found.' }, false],
+        [{ success: true, successCount: 0, failureCount: 1 }, false],
+        [{ success: true, successCount: 1, failureCount: 1 }, true]
+    ]) {
+        await t.test(JSON.stringify(result), async (t) => {
+            const req = makeRequest();
+            const res = makeResponse();
+            t.mock.method(Transaction, 'create', async () => ({ _id: 'transaction', type: 'expense' }));
+            t.mock.method(Transaction, 'aggregate', async () => [{ totalExpense: 4000 }]);
+            t.mock.method(notificationService, 'sendNotificationToUser', async () => result);
+            t.mock.method(console, 'error', () => {});
+
+            await createTransaction(req, res);
+
+            assert.equal(res.statusCode, 201);
+            assert.equal(res.body.data.motifiyUserLimit, expected);
+        });
+    }
 });
 
 test('sticky is passed to Android only when requested', async (t) => {

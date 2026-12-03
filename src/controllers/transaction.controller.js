@@ -42,7 +42,7 @@ const notifyPartner = async (user, transaction) => {
 };
 
 const notifyExpenseLimit = async (user, transaction) => {
-    if (transaction.type !== 'expense') return;
+    if (transaction.type !== 'expense') return false;
 
     try {
         const month = getCurrentTransactionMonth(user.dateFormat);
@@ -57,7 +57,7 @@ const notifyExpenseLimit = async (user, transaction) => {
             { $group: { _id: null, totalExpense: { $sum: '$amount' } } }
         ]);
 
-        if (!summary || summary.totalExpense < user.monthlyLimit * 0.8) return;
+        if (!summary || summary.totalExpense < user.monthlyLimit * 0.8) return false;
 
         const { sendNotificationToUser } = require('../services/notification.service');
         const result = await sendNotificationToUser(
@@ -76,8 +76,10 @@ const notifyExpenseLimit = async (user, transaction) => {
         if (!result.success || result.failureCount) {
             console.error('Monthly expense limit notification delivery failed:', result);
         }
+        return result.success && result.successCount > 0;
     } catch (error) {
         console.error('Failed to send monthly expense limit notification:', error);
+        return false;
     }
 };
 
@@ -120,7 +122,7 @@ const createTransaction = async (req, res) => {
         note
     });
 
-    await Promise.all([
+    const [, notifiyUserLimit] = await Promise.all([
         notifyPartner(req.user, transaction),
         notifyExpenseLimit(req.user, transaction)
     ]);
@@ -129,7 +131,7 @@ const createTransaction = async (req, res) => {
         res,
         201,
         'Transaction created successfully',
-        { transaction }
+        { transaction, notifiyUserLimit }
     );
 };
 
