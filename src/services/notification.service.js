@@ -32,7 +32,8 @@ const sendNotification = async (token, notification, data = {}) => {
 const sendNotificationToUser = async (
     userId,
     notification,
-    data = {}
+    data = {},
+    options = {}
 ) => {
     const devices = await UserDevice.find({
         user: userId,
@@ -65,6 +66,7 @@ const sendNotificationToUser = async (
             notification: {
                 channelId: "default",
                 sound: "default",
+                ...(options.sticky ? { sticky: true } : {}),
             },
         },
     });

@@ -2,7 +2,7 @@ const Transaction = require('../models/transaction.model');
 const User = require('../models/user.model');
 const AppError = require('../utils/AppError');
 const responseManager = require('../utils/responseManager');
-const { getTransactionMonthFilter } = require('../utils/transactionMonthFilter');
+const { getCurrentTransactionMonth, getTransactionMonthFilter } = require('../utils/transactionMonthFilter');
 const formatTransaction = require('../utils/formatTransaction');
 
 const notifyPartner = async (user, transaction) => {
@@ -38,6 +38,46 @@ const notifyPartner = async (user, transaction) => {
         } catch (error) {
             console.error('Failed to send partner transaction notification:', error);
         }
+    }
+};
+
+const notifyExpenseLimit = async (user, transaction) => {
+    if (transaction.type !== 'expense') return;
+
+    try {
+        const month = getCurrentTransactionMonth(user.dateFormat);
+        const [summary] = await Transaction.aggregate([
+            {
+                $match: {
+                    user: user._id,
+                    type: 'expense',
+                    ...getTransactionMonthFilter(month)
+                }
+            },
+            { $group: { _id: null, totalExpense: { $sum: '$amount' } } }
+        ]);
+
+        if (!summary || summary.totalExpense < user.monthlyLimit * 0.8) return;
+
+        const { sendNotificationToUser } = require('../services/notification.service');
+        const result = await sendNotificationToUser(
+            user._id,
+            {
+                title: 'Monthly expense limit',
+                body: `You have reached ${(summary.totalExpense * 100) / user.monthlyLimit}% of your monthly expense limit.`
+            },
+            {
+                type: 'monthly_expense_limit',
+                screen: 'transactions'
+            },
+            { sticky: true }
+        );
+
+        if (!result.success || result.failureCount) {
+            console.error('Monthly expense limit notification delivery failed:', result);
+        }
+    } catch (error) {
+        console.error('Failed to send monthly expense limit notification:', error);
     }
 };
 
@@ -80,7 +120,10 @@ const createTransaction = async (req, res) => {
         note
     });
 
-    await notifyPartner(req.user, transaction);
+    await Promise.all([
+        notifyPartner(req.user, transaction),
+        notifyExpenseLimit(req.user, transaction)
+    ]);
 
     return responseManager.success(
         res,
