@@ -21,8 +21,8 @@ const notifyPartner = async (user, transaction) => {
                 const result = await sendNotificationToUser(
                     connection.user,
                     {
-                        title: 'New partner transaction',
-                        body: `${user.name} created a transaction.`
+                        title: 'New partner transaction 💰',
+                        body: `${user.name.split(" ")[0]} added new transaction of ${partner.currency} ${transaction.amount}`
                     },
                     {
                         type: 'partner_transaction',
