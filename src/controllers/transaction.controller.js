@@ -122,7 +122,7 @@ const createTransaction = async (req, res) => {
         note
     });
 
-    const [, notifiyUserLimit] = await Promise.all([
+    const [, notifyUserLimit] = await Promise.all([
         notifyPartner(req.user, transaction),
         notifyExpenseLimit(req.user, transaction)
     ]);
@@ -131,7 +131,7 @@ const createTransaction = async (req, res) => {
         res,
         201,
         'Transaction created successfully',
-        { transaction, notifiyUserLimit }
+        { transaction, notifyUserLimit }
     );
 };
 
